@@ -42,16 +42,16 @@ instance and properties the driver would connect with. The reference drivers are
 A few differences are deliberate. The parser rejects hostnames and ports that can never connect, and it does not
 validate option values.
 
-Behaviour changes in 0.2.0:
+Behavior:
 
 - A host without a port gets the driver's default port: `jdbc:mysql://db/shop` gives `Host(db, 3306)`.
 - A URL the driver rejects throws `JdbcUrlParseException`.
 - Userinfo (`user:password@`) and Connector/J host attributes come back as `AUTHORITY` properties.
-- SQL Server instance URLs without a port report port `null` (was `0`).
-- `;` no longer splits MySQL, PostgreSQL or SQLite queries.
+- SQL Server instance URLs without a port report port `null`.
+- `;` does not split MySQL, PostgreSQL or SQLite queries.
 - `protocol` carries the sub-protocol: `jdbc:mysql:replication:`.
 - H2 and HSQLDB keep `?` text in the database name, as their drivers do.
-- Parse error messages no longer contain the URL. `JdbcUrlParseException.getJdbcUrl()` still returns it.
+- Parse error messages never contain the URL. `JdbcUrlParseException.getJdbcUrl()` still returns it.
 
 ## Installation
 
@@ -278,6 +278,7 @@ String value = sslProp.value();            // "true"
 ## Requirements
 
 - Java 17 or higher
+- `slf4j-api`, the only dependency
 - Maven 3.6+ (for building)
 
 
