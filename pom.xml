@@ -7,7 +7,7 @@
     <version>0.2.2-SNAPSHOT</version>
 
     <name>${project.groupId}:${project.artifactId}</name>
-    <description>A comprehensive JDBC URL parser for Java 17+</description>
+    <description>JDBC URL parser that reads a URL the way the database's own JDBC driver does.</description>
     <url>https://github.com/osslabz/jdbc-url-parser</url>
 
     <properties>
