@@ -8,14 +8,6 @@
 
 A JDBC URL parser for Java 17+. It reads a URL the way the database's own JDBC driver does.
 
-## Features
-
-- **Comprehensive Database Support**: Parses JDBC URLs for 9 major database types
-- **Property Source Tracking**: Identifies where each property originated (query string, path parameters, authority, derived, or descriptor)
- extensible design
-- **Type-Safe**: Uses Java 17 records for immutability and null safety
-- **Zero Dependencies**: Pure Java implementation (only SLF4J for logging)
-
 ## Supported Databases
 
 | Database        | Features                                                                  |
