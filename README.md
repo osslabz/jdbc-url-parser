@@ -6,9 +6,224 @@
 [![Reproducible Builds](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/jvm-repo-rebuild/reproducible-central/master/content/net/osslabz/jdbc-url-parser/badge.json)](https://github.com/jvm-repo-rebuild/reproducible-central/blob/master/content/net/osslabz/jdbc-url-parser/README.md)
 [![Maven Central](https://img.shields.io/maven-central/v/net.osslabz/jdbc-url-parser?label=Maven%20Central)](https://central.sonatype.com/artifact/net.osslabz/jdbc-url-parser)
 
-A JDBC URL parser for Java 17+. It reads a URL the way the database's own JDBC driver does.
+JDBC URL parser that reads a URL the way the database's own JDBC driver does.
 
-## Supported Databases
+## Installation
+
+Requires Java 17 or later. The only dependency is `slf4j-api`.
+
+```xml
+<dependency>
+    <groupId>net.osslabz</groupId>
+    <artifactId>jdbc-url-parser</artifactId>
+    <version>0.2.1</version>
+</dependency>
+```
+
+```gradle
+implementation 'net.osslabz:jdbc-url-parser:0.2.1'
+```
+
+### Snapshots
+
+Every push to `dev` publishes the next version as a `-SNAPSHOT` to Central's snapshot repository. Maven doesn't
+search that repository by default, so a build that wants a snapshot declares it:
+
+```xml
+<repositories>
+    <repository>
+        <id>central-snapshots</id>
+        <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+        <releases>
+            <enabled>false</enabled>
+        </releases>
+        <snapshots>
+            <enabled>true</enabled>
+        </snapshots>
+    </repository>
+</repositories>
+```
+
+## Usage
+
+### Simple example
+
+```java
+import java.util.List;
+import net.osslabz.jdbc.*;
+
+// Parse a MySQL JDBC URL
+
+JdbcUrl url = JdbcUrlParser.parse("jdbc:mysql://localhost:3306/mydb?useSSL=true");
+
+// Access components
+DatabaseProduct type = url.databaseProduct();     // MYSQL
+String protocol = url.protocol();                 // "jdbc:mysql:"
+List<Host> hosts = url.hosts();                   // [Host(localhost, 3306)]
+String database = url.databaseName();             // "mydb"
+
+// Access property values
+String sslValue = url.getPropertyValue("useSSL"); // "true"
+
+// Helper methods
+boolean isNetwork = url.isNetworkBased();         // true
+Host primary = url.getPrimaryHost();              // Host(localhost, 3306)
+```
+
+### MySQL multiple hosts
+
+```java
+import net.osslabz.jdbc.*;
+import java.util.List;
+import java.util.Map;
+
+// Multi-host MySQL with failover and SSL configuration
+String mysqlUrl = "jdbc:mysql://primary:3306,secondary:3307,tertiary:3308/production" +
+                  "?useSSL=true&serverTimezone=UTC&maxReconnects=3";
+
+JdbcUrl url = JdbcUrlParser.parse(mysqlUrl);
+
+// Access all hosts (for failover/load balancing)
+List<Host> hosts = url.hosts();
+// Returns: [Host(primary, 3306), Host(secondary, 3307), Host(tertiary, 3308)]
+
+// Get primary host
+Host primary = url.getPrimaryHost();
+// Returns: Host(primary, 3306)
+
+// Access property values
+String ssl = url.getPropertyValue("useSSL");           // "true"
+String timezone = url.getPropertyValue("serverTimezone"); // "UTC"
+
+// All properties with source information
+Map<String, JdbcProperty> props = url.properties();
+// Each property includes its source: QUERY, PATH, AUTHORITY, DERIVED, or DESCRIPTOR
+```
+
+### SQL Server path properties
+
+```java
+import net.osslabz.jdbc.*;
+
+// SQL Server with instance name and semicolon-separated properties
+String sqlServerUrl = "jdbc:sqlserver://localhost\\SQLEXPRESS;databaseName=TestDB;" +
+                      "encrypt=true;trustServerCertificate=false;loginTimeout=30";
+
+JdbcUrl url = JdbcUrlParser.parse(sqlServerUrl);
+
+// Host includes instance name
+Host host = url.getPrimaryHost();
+// Returns: Host(localhost, null, SQLEXPRESS)
+
+String instanceName = host.instanceName();        // "SQLEXPRESS"
+String database = url.databaseName();             // "TestDB"
+
+// Properties from path (semicolon-separated)
+String encrypt = url.getPropertyValue("encrypt");      // "true"
+String timeout = url.getPropertyValue("loginTimeout"); // "30"
+
+// Get property with source information
+JdbcProperty encryptProp = url.getProperty("encrypt");
+PropertySource source = encryptProp.source();     // PATH
+String value = encryptProp.value();               // "true"
+```
+
+### Oracle formats
+
+```java
+import net.osslabz.jdbc.*;
+
+// Oracle with SID format
+JdbcUrl oracleSid = JdbcUrlParser.parse("jdbc:oracle:thin:@localhost:1521:ORCL");
+
+String driverType = oracleSid.getPropertyValue("DRIVER_TYPE");  // "thin" (DERIVED)
+String sid = oracleSid.getPropertyValue("SID");                 // "ORCL" (DESCRIPTOR)
+
+// Oracle with Service Name format
+JdbcUrl oracleService = JdbcUrlParser.parse("jdbc:oracle:thin:@//dbserver:1521/myservice");
+
+String serviceName = oracleService.getPropertyValue("SERVICE_NAME");  // "myservice"
+String database = oracleService.databaseName();                       // "myservice"
+
+// Oracle with TNSNAMES descriptor
+String descriptorUrl = "jdbc:oracle:thin:@(DESCRIPTION=" +
+                       "(ADDRESS=(PROTOCOL=TCP)(HOST=dbhost)(PORT=1521))" +
+                       "(CONNECT_DATA=(SERVICE_NAME=proddb)))";
+
+JdbcUrl oracleDescriptor = JdbcUrlParser.parse(descriptorUrl);
+
+// Properties extracted from descriptor
+String service = oracleDescriptor.getPropertyValue("SERVICE_NAME");  // "proddb"
+String descriptor = oracleDescriptor.getPropertyValue("DESCRIPTOR"); // Full descriptor string
+
+// Get property with source information
+JdbcProperty serviceNameProp = oracleDescriptor.getProperty("SERVICE_NAME");
+PropertySource source = serviceNameProp.source();  // DESCRIPTOR
+```
+
+### Property source tracking
+
+Every property includes metadata about its origin based on RFC 3986 URI components:
+
+```java
+JdbcUrl url = JdbcUrlParser.parse(
+    "jdbc:sqlserver://localhost;databaseName=testdb;encrypt=true"
+);
+
+// Get property with source information
+JdbcProperty dbNameProp = url.getProperty("databaseName");
+dbNameProp.source();  // PropertySource.PATH
+dbNameProp.value();   // "testdb"
+
+// Filter properties by source
+Map<String, String> pathProps = url.getPropertiesBySource(PropertySource.PATH);
+// Returns: {databaseName=testdb, encrypt=true}
+
+Map<String, String> queryProps = url.getPropertiesBySource(PropertySource.QUERY);
+// Returns: {} (empty, SQL Server uses PATH properties)
+
+Map<String, String> derivedProps = url.getPropertiesBySource(PropertySource.DERIVED);
+// Returns derived properties like MODE for H2/HSQLDB/Derby/SQLite
+
+```
+
+#### Property source types
+
+| Source       | Description | Example Databases |
+|--------------|-------------|-------------------|
+| `QUERY`      | Properties from the query component, after `?` and separated by `&` | MySQL, MariaDB, PostgreSQL, SQLite, Oracle easy connect, HSQLDB `?user=`/`&password=` markers |
+| `PATH`       | Properties embedded in the path, separated by `;` | SQL Server, H2, HSQLDB, Derby |
+| `AUTHORITY`  | Userinfo (`user[:password]@`) and host attributes; values can carry credentials | MySQL, Oracle |
+| `DERIVED`    | Properties computed by parser from URL structure | All (MODE, DRIVER_TYPE, etc.) |
+| `DESCRIPTOR` | Properties extracted from connection descriptors | Oracle TNSNAMES |
+
+### Property access
+
+```java
+JdbcUrl url = JdbcUrlParser.parse("jdbc:mysql://localhost/db?useSSL=true&timeout=30");
+
+// Get simple key-value map (values only)
+Map<String, String> simpleProps = url.getPropertyValuesAsMap();
+// Returns: {useSSL=true, timeout=30}
+
+// Get full property map (with source info)
+Map<String, JdbcProperty> detailedProps = url.properties();
+// Each entry includes PropertySource metadata
+
+// Get specific property value
+String ssl = url.getPropertyValue("useSSL");
+// Returns: "true"
+
+// Get property with source information
+JdbcProperty sslProp = url.getProperty("useSSL");
+// Returns: JdbcProperty(QUERY, "true")
+
+// Access source and value
+PropertySource source = sslProp.source();  // QUERY
+String value = sslProp.value();            // "true"
+```
+
+## Supported databases
 
 | Database        | Features                                                                  |
 |-----------------|---------------------------------------------------------------------------|
@@ -53,236 +268,7 @@ Behavior:
 - H2 and HSQLDB keep `?` text in the database name, as their drivers do.
 - Parse error messages never contain the URL. `JdbcUrlParseException.getJdbcUrl()` still returns it.
 
-## Installation
-
-### Maven
-
-```xml
-<dependency>
-    <groupId>net.osslabz</groupId>
-    <artifactId>jdbc-url-parser</artifactId>
-    <version>0.2.1</version>
-</dependency>
-```
-
-### Gradle
-
-```gradle
-implementation 'net.osslabz:jdbc-url-parser:0.2.1'
-```
-
-### Snapshots
-
-Every push to `dev` publishes the next version as a `-SNAPSHOT` to Central's snapshot repository. Maven doesn't
-search that repository by default, so a build that wants a snapshot declares it:
-
-```xml
-<repositories>
-    <repository>
-        <id>central-snapshots</id>
-        <url>https://central.sonatype.com/repository/maven-snapshots/</url>
-        <releases>
-            <enabled>false</enabled>
-        </releases>
-        <snapshots>
-            <enabled>true</enabled>
-        </snapshots>
-    </repository>
-</repositories>
-```
-
-## Quick Start
-
-### Simple Example
-
-```java
-import net.osslabz.jdbc.JdbcUrlParser;
-import net.osslabz.jdbc.JdbcUrl;
-
-// Parse a MySQL JDBC URL
-
-JdbcUrl url = JdbcUrlParser.parse("jdbc:mysql://localhost:3306/mydb?useSSL=true");
-
-// Access components
-DatabaseProduct type = url.databaseProduct();     // MYSQL
-String protocol = url.protocol();                 // "jdbc:mysql:"
-List<Host> hosts = url.hosts();                   // [Host(localhost, 3306)]
-String database = url.databaseName();             // "mydb"
-
-// Access property values
-String sslValue = url.getPropertyValue("useSSL"); // "true"
-
-// Helper methods
-boolean isNetwork = url.isNetworkBased();         // true
-Host primary = url.getPrimaryHost();              // Host(localhost, 3306)
-```
-
-## Database-Specific Examples
-
-### MySQL - Complex Example
-
-```java
-import net.osslabz.jdbc.*;
-import java.util.List;
-import java.util.Map;
-
-
-// Multi-host MySQL with failover and SSL configuration
-String mysqlUrl = "jdbc:mysql://primary:3306,secondary:3307,tertiary:3308/production" +
-                  "?useSSL=true&serverTimezone=UTC&maxReconnects=3";
-
-JdbcUrl url = JdbcUrlParser.parse(mysqlUrl);
-
-// Access all hosts (for failover/load balancing)
-List<Host> hosts = url.hosts();
-// Returns: [Host(primary, 3306), Host(secondary, 3307), Host(tertiary, 3308)]
-
-// Get primary host
-Host primary = url.getPrimaryHost();
-// Returns: Host(primary, 3306)
-
-// Access property values
-String ssl = url.getPropertyValue("useSSL");           // "true"
-String timezone = url.getPropertyValue("serverTimezone"); // "UTC"
-
-// All properties with source information
-Map<String, JdbcProperty> props = url.properties();
-// Each property includes its source: QUERY, PATH, AUTHORITY, DERIVED, or DESCRIPTOR
-```
-
-### SQL Server - Path Properties
-
-```java
-import net.osslabz.jdbc.*;
-
-// SQL Server with instance name and semicolon-separated properties
-String sqlServerUrl = "jdbc:sqlserver://localhost\\SQLEXPRESS;databaseName=TestDB;" +
-                      "encrypt=true;trustServerCertificate=false;loginTimeout=30";
-
-JdbcUrl url = JdbcUrlParser.parse(sqlServerUrl);
-
-// Host includes instance name
-Host host = url.getPrimaryHost();
-// Returns: Host(localhost, null, SQLEXPRESS)
-
-String instanceName = host.instanceName();        // "SQLEXPRESS"
-String database = url.databaseName();             // "TestDB"
-
-// Properties from path (semicolon-separated)
-String encrypt = url.getPropertyValue("encrypt");      // "true"
-String timeout = url.getPropertyValue("loginTimeout"); // "30"
-
-// Get property with source information
-JdbcProperty encryptProp = url.getProperty("encrypt");
-PropertySource source = encryptProp.source();     // PATH
-String value = encryptProp.value();               // "true"
-```
-
-### Oracle - Multiple Formats
-
-```java
-import net.osslabz.jdbc.*;
-
-// Oracle with SID format
-JdbcUrl oracleSid = JdbcUrlParser.parse("jdbc:oracle:thin:@localhost:1521:ORCL");
-
-String driverType = oracleSid.getPropertyValue("DRIVER_TYPE");  // "thin" (DERIVED)
-String sid = oracleSid.getPropertyValue("SID");                 // "ORCL" (DESCRIPTOR)
-
-// Oracle with Service Name format
-JdbcUrl oracleService = JdbcUrlParser.parse("jdbc:oracle:thin:@//dbserver:1521/myservice");
-
-String serviceName = oracleService.getPropertyValue("SERVICE_NAME");  // "myservice"
-String database = oracleService.databaseName();                       // "myservice"
-
-// Oracle with TNSNAMES descriptor
-String descriptorUrl = "jdbc:oracle:thin:@(DESCRIPTION=" +
-                       "(ADDRESS=(PROTOCOL=TCP)(HOST=dbhost)(PORT=1521))" +
-                       "(CONNECT_DATA=(SERVICE_NAME=proddb)))";
-
-JdbcUrl oracleDescriptor = JdbcUrlParser.parse(descriptorUrl);
-
-// Properties extracted from descriptor
-String service = oracleDescriptor.getPropertyValue("SERVICE_NAME");  // "proddb"
-String descriptor = oracleDescriptor.getPropertyValue("DESCRIPTOR"); // Full descriptor string
-
-// Get property with source information
-JdbcProperty serviceNameProp = oracleDescriptor.getProperty("SERVICE_NAME");
-PropertySource source = serviceNameProp.source();  // DESCRIPTOR
-```
-
-## Advanced Features
-
-### Property Source Tracking
-
-Every property includes metadata about its origin based on RFC 3986 URI components:
-
-```java
-JdbcUrl url = JdbcUrlParser.parse(
-    "jdbc:sqlserver://localhost;databaseName=testdb;encrypt=true"
-);
-
-// Get property with source information
-JdbcProperty dbNameProp = url.getProperty("databaseName");
-dbNameProp.source();  // PropertySource.PATH
-dbNameProp.value();   // "testdb"
-
-// Filter properties by source
-Map<String, String> pathProps = url.getPropertiesBySource(PropertySource.PATH);
-// Returns: {databaseName=testdb, encrypt=true}
-
-Map<String, String> queryProps = url.getPropertiesBySource(PropertySource.QUERY);
-// Returns: {} (empty, SQL Server uses PATH properties)
-
-Map<String, String> derivedProps = url.getPropertiesBySource(PropertySource.DERIVED);
-// Returns derived properties like MODE for H2/HSQLDB/Derby/SQLite
-
-```
-
-#### Property Source Types
-
-| Source       | Description | Example Databases |
-|--------------|-------------|-------------------|
-| `QUERY`      | Properties from the query component, after `?` and separated by `&` | MySQL, MariaDB, PostgreSQL, SQLite, Oracle easy connect, HSQLDB `?user=`/`&password=` markers |
-| `PATH`       | Properties embedded in the path, separated by `;` | SQL Server, H2, HSQLDB, Derby |
-| `AUTHORITY`  | Userinfo (`user[:password]@`) and host attributes; values can carry credentials | MySQL, Oracle |
-| `DERIVED`    | Properties computed by parser from URL structure | All (MODE, DRIVER_TYPE, etc.) |
-| `DESCRIPTOR` | Properties extracted from connection descriptors | Oracle TNSNAMES |
-
-### Property Access
-
-```java
-JdbcUrl url = JdbcUrlParser.parse("jdbc:mysql://localhost/db?useSSL=true&timeout=30");
-
-// Get simple key-value map (values only)
-Map<String, String> simpleProps = url.getPropertyValuesAsMap();
-// Returns: {useSSL=true, timeout=30}
-
-// Get full property map (with source info)
-Map<String, JdbcProperty> detailedProps = url.properties();
-// Each entry includes PropertySource metadata
-
-// Get specific property value
-String ssl = url.getPropertyValue("useSSL");
-// Returns: "true"
-
-// Get property with source information
-JdbcProperty sslProp = url.getProperty("useSSL");
-// Returns: JdbcProperty(QUERY, "true")
-
-// Access source and value
-PropertySource source = sslProp.source();  // QUERY
-String value = sslProp.value();            // "true"
-```
-
-## Requirements
-
-- Java 17 or higher
-- `slf4j-api`, the only dependency
-- Maven 3.6+ (for building)
-
-
-## Error Handling
+## Error handling
 
 The parser throws `JdbcUrlParseException` for invalid URLs. The message names the problem and never repeats URL
 text, which may hold a password. The exception has no cause, so a logged stack trace holds none either:
@@ -295,6 +281,10 @@ try {
     System.out.println(e.getJdbcUrl());  // The URL that failed to parse
 }
 ```
+
+## Development
+
+Building needs Maven 3.6 or later.
 
 ## License
 
