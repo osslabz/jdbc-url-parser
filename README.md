@@ -1,13 +1,10 @@
 # JDBC URL Parser
-==================
 
-![GitHub](https://img.shields.io/github/license/osslabz/jdbc-url-parser)
-![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/osslabz/jdbc-url-parser/build-on-push.yml?branch=dev&label=build&logo=git)
-![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/osslabz/jdbc-url-parser/release.yml?branch=dev&label=perform-release&logo=semanticrelease)
+[![License](https://img.shields.io/github/license/osslabz/jdbc-url-parser)](LICENSE)
+[![Build](https://img.shields.io/github/actions/workflow/status/osslabz/jdbc-url-parser/build-on-push.yml?branch=dev&label=build&logo=git)](https://github.com/osslabz/jdbc-url-parser/actions/workflows/build-on-push.yml)
+[![Release](https://img.shields.io/github/actions/workflow/status/osslabz/jdbc-url-parser/release.yml?branch=dev&label=release&logo=semanticrelease)](https://github.com/osslabz/jdbc-url-parser/actions/workflows/release.yml)
 [![Reproducible Builds](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/jvm-repo-rebuild/reproducible-central/master/content/net/osslabz/jdbc-url-parser/badge.json)](https://github.com/jvm-repo-rebuild/reproducible-central/blob/master/content/net/osslabz/jdbc-url-parser/README.md)
-[![Maven Central](https://img.shields.io/maven-central/v/net.osslabz/jdbc-url-parser?label=Maven%20Central)](https://search.maven.org/artifact/net.osslabz/jdbc-url-parser)
-
-
+[![Maven Central](https://img.shields.io/maven-central/v/net.osslabz/jdbc-url-parser?label=Maven%20Central)](https://central.sonatype.com/artifact/net.osslabz/jdbc-url-parser)
 
 A JDBC URL parser for Java 17+. It reads a URL the way the database's own JDBC driver does.
 
